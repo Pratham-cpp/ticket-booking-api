@@ -46,6 +46,19 @@ The tests start their own temporary PostgreSQL, so they never touch local data.
 Add a new file such as `V2__add_something.sql` in `src/main/resources/db/migration`.
 Never edit a migration that has already run: Flyway compares checksums and refuses to start.
 
+## Security
+
+- **Logins:** access tokens last 15 minutes. Refresh tokens last 7 days, work once, and are stored only as hashes.
+- **Passwords:** stored as BCrypt hashes.
+- **Access:** every endpoint needs a login unless it is listed as public in `SecurityConfig`. A test checks this
+  for every endpoint, including new ones.
+- **Secrets:** come only from environment variables. The app refuses to start without them.
+- **HTTPS:** Render redirects HTTP to HTTPS, and the app tells browsers to always use HTTPS.
+- **Browsers:** only the website in `UI_ORIGIN` may call the API.
+
+**Known gap:** there is no rate limiting, so nothing slows down someone who guesses passwords or holds seats
+over and over.
+
 ## Performance
 
 Load test results, query times and how to repeat them are in [performance/README.md](performance/README.md).
