@@ -68,6 +68,36 @@ class SchemaMigrationTests {
 			.hasMessageContaining("ck_seats_held_until");
 	}
 
+	@Test
+	void allowsOnlyOneConfirmedBookingPerSeat() {
+		long eventId = insertEvent();
+		insertSeat(eventId, "A1", "AVAILABLE");
+		long seatId = jdbc.queryForObject("SELECT id FROM seats WHERE event_id = ?", Long.class, eventId);
+
+		insertBookedSeat(eventId, seatId, false);
+		insertBookedSeat(eventId, seatId, false);
+		insertBookedSeat(eventId, seatId, true);
+
+		assertThatThrownBy(() -> insertBookedSeat(eventId, seatId, true))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("uq_booking_seats_confirmed_seat");
+	}
+
+	private void insertBookedSeat(long eventId, long seatId, boolean confirmed) {
+		long userId = jdbc.queryForObject("""
+				INSERT INTO users (email, password_hash, role)
+				VALUES (gen_random_uuid() || '@example.com', 'unused', 'USER')
+				RETURNING id
+				""", Long.class);
+		long bookingId = jdbc.queryForObject("""
+				INSERT INTO bookings (user_id, event_id, total_paise, expires_at)
+				VALUES (?, ?, 50000, now())
+				RETURNING id
+				""", Long.class, userId, eventId);
+		jdbc.update("INSERT INTO booking_seats (booking_id, seat_id, price_paise, confirmed) VALUES (?, ?, 50000, ?)",
+				bookingId, seatId, confirmed);
+	}
+
 	private long insertEvent() {
 		return jdbc.queryForObject("""
 				INSERT INTO events (name, venue, starts_at, icon_code)
