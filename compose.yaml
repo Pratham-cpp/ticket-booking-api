@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${DB_NAME:?copy .env.example to .env first}
+      POSTGRES_USER: ${DB_USERNAME:?copy .env.example to .env first}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    ports:
+      # Reachable from this machine only, not from the network.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Since version 18 the image expects the volume here, not at .../data.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

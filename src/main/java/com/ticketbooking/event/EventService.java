@@ -1,0 +1,59 @@
+package com.ticketbooking.event;
+
+import java.time.Instant;
+import java.util.List;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Creates events with their seats, and finds events and seats. */
+@Service
+class EventService {
+
+	static final int MAX_PAGE_SIZE = 50;
+
+	private final EventRepository events;
+
+	private final SeatRepository seats;
+
+	EventService(EventRepository events, SeatRepository seats) {
+		this.events = events;
+		this.seats = seats;
+	}
+
+	/** A row to create: label A with seatCount 3 becomes seats A1, A2 and A3. */
+	record SeatRow(String label, int seatCount, long pricePaise) {
+	}
+
+	/** One transaction: the event and all its seats are saved, or nothing is. */
+	@Transactional
+	Event create(Event event, List<SeatRow> rows) {
+		if (rows.stream().map(SeatRow::label).distinct().count() < rows.size()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Row labels must be different");
+		}
+		var saved = events.saveAndFlush(event);
+		rows.forEach(row -> seats.createRow(saved.getId(), row.label(), row.seatCount(), row.pricePaise()));
+		return saved;
+	}
+
+	/** Finds events that have not started, soonest first. */
+	Page<Event> findUpcoming(int page, int size) {
+		// The id breaks ties, so events with the same start time never swap pages.
+		var sort = Sort.by("startsAt", "id");
+		return events.findByStartsAtAfter(Instant.now(), PageRequest.of(page, Math.min(size, MAX_PAGE_SIZE), sort));
+	}
+
+	/** Fails with 404 for an unknown event, so it is not mistaken for one without seats. */
+	List<Seat> findSeats(long eventId) {
+		if (!events.existsById(eventId)) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found");
+		}
+		return seats.findByEventIdOrderById(eventId);
+	}
+
+}

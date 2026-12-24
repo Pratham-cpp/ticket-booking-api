@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: ticket-booking-api
+  config:
+    # Local development only. Deployed environments set real environment
+    # variables, which take priority over this file.
+    import: "optional:file:.env[.properties]"
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    # Flyway owns the schema. Hibernate only checks that entities match it.
+    hibernate:
+      ddl-auto: validate
+    # Do not keep a database connection open while the response is written.
+    open-in-view: false
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  jackson:
+    # JSON uses snake_case (starts_at), Java uses camelCase (startsAt).
+    property-naming-strategy: SNAKE_CASE
+  mvc:
+    # Return errors as standard "problem details" JSON (RFC 9457).
+    problemdetails:
+      enabled: true
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
