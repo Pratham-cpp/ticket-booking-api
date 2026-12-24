@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ticketbooking.OpenApiConfig;
 import com.ticketbooking.PageResponse;
 import com.ticketbooking.booking.BookingService.BookingDetails;
+import com.ticketbooking.idempotency.IdempotencyService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -27,6 +29,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -43,8 +46,11 @@ class BookingController {
 
 	private final BookingService bookingService;
 
-	BookingController(BookingService bookingService) {
+	private final IdempotencyService idempotency;
+
+	BookingController(BookingService bookingService, IdempotencyService idempotency) {
 		this.bookingService = bookingService;
+		this.idempotency = idempotency;
 	}
 
 	/** A set, so the same seat listed twice counts once. */
@@ -81,10 +87,17 @@ class BookingController {
 
 	@PostMapping("/{id}/confirm")
 	@Operation(summary = "Pay for a held booking (mock payment)",
-			description = "Answers 409 if the hold has ended or the booking is already finished.")
-	BookingResponse confirm(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
-		var now = Instant.now();
-		return BookingResponse.from(bookingService.confirm(userId(jwt), id, now), now);
+			description = "Send a new random Idempotency-Key for each payment, and the same one when retrying it. "
+					+ "A retry gets the first answer again. Answers 409 if the hold has ended, the booking is "
+					+ "already finished, or the key was used for another booking.")
+	BookingResponse confirm(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @PathVariable long id,
+			@RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey) {
+		long userId = userId(jwt);
+		return idempotency.runOnce(userId, idempotencyKey, "confirm booking " + id, BookingResponse.class, () -> {
+			// Read inside, because a retry may first have waited for the original request.
+			var now = Instant.now();
+			return BookingResponse.from(bookingService.confirm(userId, id, now), now);
+		});
 	}
 
 	@PostMapping("/{id}/cancel")

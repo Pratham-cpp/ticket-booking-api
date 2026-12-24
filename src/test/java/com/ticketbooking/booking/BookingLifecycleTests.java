@@ -253,6 +253,7 @@ class BookingLifecycleTests {
 		return mvc.post()
 			.uri("/api/v1/bookings/{id}/{action}", bookingId, action)
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + token(userId))
+			.header("Idempotency-Key", UUID.randomUUID())
 			.exchange();
 	}
 
