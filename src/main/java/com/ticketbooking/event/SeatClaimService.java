@@ -54,11 +54,15 @@ public class SeatClaimService {
 	/**
 	 * Marks every seat as HELD until {@code heldUntil}. A seat can be claimed if it is
 	 * AVAILABLE, or if it is HELD but that hold ended before {@code now}. If any seat cannot
-	 * be claimed, throws a 409 (CONFLICT).
+	 * be claimed, throws a 409 (CONFLICT), which makes the caller's transaction undo the seats
+	 * already held here.
 	 */
 	private void holdAll(Set<Long> seatIds, Instant now, Instant heldUntil) {
-		// TODO Phase 3: write this, using a new update method in SeatRepository.
-		throw new UnsupportedOperationException("The seat claim is not written yet");
+		for (long seatId : seatIds) {
+			if (seats.hold(seatId, now, heldUntil) == 0) {
+				throw new ResponseStatusException(HttpStatus.CONFLICT, "A seat is no longer available");
+			}
+		}
 	}
 
 }
