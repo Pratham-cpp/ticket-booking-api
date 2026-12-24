@@ -23,6 +23,8 @@ ENV APP_VERSION=$VERSION
 # The hosting provider handles HTTPS and passes requests on as HTTP. This lets the app know that the
 # visitor used HTTPS, so that it tells browsers to always do so.
 ENV SERVER_FORWARDHEADERSSTRATEGY=native
+# One JSON object per log line, so that logs can be searched by field.
+ENV LOGGING_STRUCTURED_FORMAT_CONSOLE=logstash
 
 # Sized for a small server with 512 MB of memory.
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=50", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-jar", "app.jar"]

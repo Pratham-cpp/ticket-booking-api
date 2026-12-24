@@ -9,11 +9,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Reads and saves bookings. A status only ever changes through one of the conditional updates
  * here, so when two changes race, exactly one of them wins.
  */
+@Transactional(readOnly = true)
 interface BookingRepository extends JpaRepository<Booking, Long> {
 
 	Page<Booking> findByUserId(long userId, Pageable pageable);

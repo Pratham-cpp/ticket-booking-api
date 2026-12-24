@@ -9,6 +9,28 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      # More connections do not make a small database faster. During a deployment two copies of the
+      # app run at once, so the database sees up to twice this many.
+      maximum-pool-size: 10
+      # How long a request waits for a connection, for example while the database is down.
+      # In milliseconds, like the next one.
+      connection-timeout: 5000
+      validation-timeout: 2000
+      data-source-properties:
+        # Seconds. Gives up on a server that no longer answers at all.
+        connectTimeout: 5
+        socketTimeout: 10
+  transaction:
+    # Stops slow queries and long waits for a lock, so they cannot use up every connection.
+    # Covers only queries inside a transaction, which is why every repository has @Transactional.
+    default-timeout: 5s
+  flyway:
+    # A sleeping database needs a moment to wake up when the app starts.
+    connect-retries: 5
+  lifecycle:
+    # On shutdown, requests in progress get this long to finish. Render stops the app after 30s.
+    timeout-per-shutdown-phase: 20s
   jpa:
     # Flyway owns the schema. Hibernate only checks that entities match it.
     hibernate:
@@ -30,12 +52,40 @@ spring:
 server:
   # Hosting providers choose the port through this variable.
   port: ${PORT:8080}
+  shutdown: graceful
+  tomcat:
+    # Closes connections that send nothing.
+    connection-timeout: 10s
+
+logging:
+  pattern:
+    correlation: "[%X{request_id:-}] "
+
+sentry:
+  # Error tracking is off while this is empty.
+  dsn: ${SENTRY_DSN:}
+  environment: ${SENTRY_ENVIRONMENT:local}
+  release: ${APP_VERSION:local}
+  # Never send who the visitor is.
+  send-default-pii: false
+  context-tags: request_id
 
 management:
   endpoints:
     web:
       exposure:
-        include: health, info
+        include: health, info, metrics
+  endpoint:
+    health:
+      # Shows which part failed, but not the error itself, which could contain private details.
+      show-components: always
+      probes:
+        enabled: true
+      group:
+        # "liveness" exists already: is the app itself working? Restarting helps only with that.
+        # "readiness" also asks the database: can the app serve requests right now?
+        readiness:
+          include: readinessState, db
   info:
     env:
       # Shows the "info" values below at /actuator/info, and nothing else.

@@ -6,8 +6,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Reads and saves events. */
+@Transactional(readOnly = true)
 interface EventRepository extends JpaRepository<Event, Long> {
 
 	/** Returns one page of later events, and runs a second query for the total count. */

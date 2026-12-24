@@ -51,6 +51,8 @@ class SecurityConfig {
 				.hasRole(Role.ADMIN.name())
 				.requestMatchers(HttpMethod.GET, "/api/v1/events/hosted")
 				.hasRole(Role.ADMIN.name())
+				.requestMatchers("/actuator/metrics/**")
+				.hasRole(Role.ADMIN.name())
 				.anyRequest()
 				.authenticated())
 			.oauth2ResourceServer(server -> server.jwt(Customizer.withDefaults()))
@@ -68,6 +70,8 @@ class SecurityConfig {
 		cors.setAllowedOrigins(List.of(properties.allowedOrigin()));
 		cors.setAllowedMethods(List.of("GET", "POST"));
 		cors.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, "Idempotency-Key"));
+		// Lets the UI show the ID that finds this request in the logs.
+		cors.setExposedHeaders(List.of("X-Request-Id"));
 		// How long a browser may remember this answer before asking again.
 		cors.setMaxAge(Duration.ofHours(1));
 		var source = new UrlBasedCorsConfigurationSource();
