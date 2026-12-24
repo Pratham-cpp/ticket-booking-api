@@ -1,7 +1,12 @@
 package com.ticketbooking.auth;
 
+import java.time.Duration;
+import java.util.List;
+
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -10,11 +15,15 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import jakarta.servlet.DispatcherType;
 
 /** Decides who can call which URL, and how passwords are hashed. */
 @Configuration
+@EnableConfigurationProperties(CorsProperties.class)
 class SecurityConfig {
 
 	/**
@@ -26,6 +35,7 @@ class SecurityConfig {
 		return http
 			// CSRF attacks rely on cookies being sent automatically. This API uses none.
 			.csrf(AbstractHttpConfigurer::disable)
+			.cors(Customizer.withDefaults())
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(requests -> requests
 				// Without this, an internal error would be reported as 401.
@@ -42,6 +52,24 @@ class SecurityConfig {
 				.authenticated())
 			.oauth2ResourceServer(server -> server.jwt(Customizer.withDefaults()))
 			.build();
+	}
+
+	/**
+	 * Browsers stop a page on one website from calling another unless that other site agrees.
+	 * This agrees for our UI only. It does not protect the API from tools like curl, which
+	 * ignore CORS. That is the job of the access rules above.
+	 */
+	@Bean
+	CorsConfigurationSource corsConfigurationSource(CorsProperties properties) {
+		var cors = new CorsConfiguration();
+		cors.setAllowedOrigins(List.of(properties.allowedOrigin()));
+		cors.setAllowedMethods(List.of("GET", "POST"));
+		cors.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, "Idempotency-Key"));
+		// How long a browser may remember this answer before asking again.
+		cors.setMaxAge(Duration.ofHours(1));
+		var source = new UrlBasedCorsConfigurationSource();
+		source.registerCorsConfiguration("/api/**", cors);
+		return source;
 	}
 
 	/** BCrypt is slow on purpose, which makes guessing stolen hashes expensive. */

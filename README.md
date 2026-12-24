@@ -16,6 +16,11 @@ Maven is not needed. The included wrapper (`mvnw`) downloads it.
 3. Start the app: `.\mvnw.cmd spring-boot:run`
 4. Check it: <http://localhost:8080/actuator/health> should show `"status":"UP"`.
 
+## Settings
+
+All settings come from environment variables, listed in `.env.example`. If `UI_ORIGIN` is missing from an
+older `.env`, the app will not start: add `UI_ORIGIN=http://localhost:3000`.
+
 ## API docs
 
 With the app running, open <http://localhost:8080/swagger-ui.html>. The raw spec is at `/v3/api-docs`.

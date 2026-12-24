@@ -28,6 +28,8 @@ spring:
       enabled: true
 
 app:
+  cors:
+    allowed-origin: ${UI_ORIGIN}
   booking:
     expiry-check-interval: 30s
   jwt:
