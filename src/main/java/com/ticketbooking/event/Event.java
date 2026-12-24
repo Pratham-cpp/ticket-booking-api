@@ -28,15 +28,19 @@ class Event {
 	@Enumerated(EnumType.STRING)
 	private EventIcon iconCode;
 
+	/** The admin who created it. Empty for events from before this was recorded. */
+	private Long createdBy;
+
 	/** Needed by JPA to load rows. Our code uses the other constructor. */
 	protected Event() {
 	}
 
-	Event(String name, String venue, Instant startsAt, EventIcon iconCode) {
+	Event(String name, String venue, Instant startsAt, EventIcon iconCode, long createdBy) {
 		this.name = name;
 		this.venue = venue;
 		this.startsAt = startsAt;
 		this.iconCode = iconCode;
+		this.createdBy = createdBy;
 	}
 
 	Long getId() {

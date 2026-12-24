@@ -48,6 +48,8 @@ class SecurityConfig {
 				.permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/v1/events")
 				.hasRole(Role.ADMIN.name())
+				.requestMatchers(HttpMethod.GET, "/api/v1/events/hosted")
+				.hasRole(Role.ADMIN.name())
 				.anyRequest()
 				.authenticated())
 			.oauth2ResourceServer(server -> server.jwt(Customizer.withDefaults()))

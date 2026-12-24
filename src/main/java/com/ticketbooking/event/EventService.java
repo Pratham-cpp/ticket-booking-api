@@ -43,9 +43,22 @@ class EventService {
 
 	/** Finds events that have not started, soonest first. */
 	Page<Event> findUpcoming(int page, int size) {
+		return events.findByStartsAtAfter(Instant.now(), soonestFirst(page, size));
+	}
+
+	/** Finds events that this admin created and that have not started, soonest first. */
+	Page<Event> findHostedBy(long userId, int page, int size) {
+		return events.findByCreatedByAndStartsAtAfter(userId, Instant.now(), soonestFirst(page, size));
+	}
+
+	/** Finds events that this user has booked and that have not started, soonest first. */
+	Page<Event> findBookedBy(long userId, int page, int size) {
+		return events.findBookedBy(userId, Instant.now(), soonestFirst(page, size));
+	}
+
+	private static PageRequest soonestFirst(int page, int size) {
 		// The id breaks ties, so events with the same start time never swap pages.
-		var sort = Sort.by("startsAt", "id");
-		return events.findByStartsAtAfter(Instant.now(), PageRequest.of(page, Math.min(size, PageResponse.MAX_SIZE), sort));
+		return PageRequest.of(page, Math.min(size, PageResponse.MAX_SIZE), Sort.by("startsAt", "id"));
 	}
 
 	/** Fails with 404 for an unknown event, so it is not mistaken for one without seats. */

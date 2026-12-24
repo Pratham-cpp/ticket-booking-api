@@ -3,7 +3,10 @@ package com.ticketbooking.event;
 import java.time.Instant;
 import java.util.List;
 
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,6 +21,7 @@ import com.ticketbooking.PageResponse;
 import com.ticketbooking.event.EventService.SeatRow;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -73,8 +77,10 @@ class EventController {
 	@Operation(summary = "Create an event and its seats (admin only)",
 			description = "A row with label A and seat_count 3 creates seats A1, A2 and A3.")
 	@SecurityRequirement(name = OpenApiConfig.BEARER)
-	EventResponse create(@Valid @RequestBody CreateEventRequest request) {
-		var event = new Event(request.name(), request.venue(), request.startsAt(), request.iconCode());
+	EventResponse create(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+			@Valid @RequestBody CreateEventRequest request) {
+		var event = new Event(request.name(), request.venue(), request.startsAt(), request.iconCode(),
+				userId(jwt));
 		var rows = request.rows()
 			.stream()
 			.map(row -> new SeatRow(row.label(), row.seatCount(), row.pricePaise()))
@@ -86,9 +92,27 @@ class EventController {
 	@Operation(summary = "List upcoming events, soonest first", description = "A size above 50 is treated as 50.")
 	PageResponse<EventResponse> list(@RequestParam(defaultValue = "0") @Min(0) @Max(1_000_000) int page,
 			@RequestParam(defaultValue = "20") @Min(1) int size) {
-		var result = eventService.findUpcoming(page, size);
-		return new PageResponse<>(result.map(EventResponse::from).getContent(), result.getNumber(), result.getSize(),
-				result.getTotalElements());
+		return toResponse(eventService.findUpcoming(page, size));
+	}
+
+	@GetMapping("/hosted")
+	@Operation(summary = "List the upcoming events you created, soonest first (admin only)",
+			description = "A size above 50 is treated as 50.")
+	@SecurityRequirement(name = OpenApiConfig.BEARER)
+	PageResponse<EventResponse> hosted(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+			@RequestParam(defaultValue = "0") @Min(0) @Max(1_000_000) int page,
+			@RequestParam(defaultValue = "20") @Min(1) int size) {
+		return toResponse(eventService.findHostedBy(userId(jwt), page, size));
+	}
+
+	@GetMapping("/booked")
+	@Operation(summary = "List the upcoming events you have booked, soonest first",
+			description = "Includes events whose seats you are holding. A size above 50 is treated as 50.")
+	@SecurityRequirement(name = OpenApiConfig.BEARER)
+	PageResponse<EventResponse> booked(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+			@RequestParam(defaultValue = "0") @Min(0) @Max(1_000_000) int page,
+			@RequestParam(defaultValue = "20") @Min(1) int size) {
+		return toResponse(eventService.findBookedBy(userId(jwt), page, size));
 	}
 
 	@GetMapping("/{id}/seats")
@@ -99,6 +123,15 @@ class EventController {
 			.stream()
 			.map(seat -> new SeatResponse(seat.getId(), seat.getLabel(), seat.getPricePaise(), seat.getStatusAt(now)))
 			.toList();
+	}
+
+	private static PageResponse<EventResponse> toResponse(Page<Event> page) {
+		return new PageResponse<>(page.map(EventResponse::from).getContent(), page.getNumber(), page.getSize(),
+				page.getTotalElements());
+	}
+
+	private static long userId(Jwt jwt) {
+		return Long.parseLong(jwt.getSubject());
 	}
 
 }
