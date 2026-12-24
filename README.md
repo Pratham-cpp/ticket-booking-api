@@ -45,3 +45,7 @@ The tests start their own temporary PostgreSQL, so they never touch local data.
 
 Add a new file such as `V2__add_something.sql` in `src/main/resources/db/migration`.
 Never edit a migration that has already run: Flyway compares checksums and refuses to start.
+
+## Performance
+
+Load test results, query times and how to repeat them are in [performance/README.md](performance/README.md).
