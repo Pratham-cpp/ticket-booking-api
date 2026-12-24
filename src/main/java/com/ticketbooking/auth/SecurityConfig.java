@@ -44,7 +44,8 @@ class SecurityConfig {
 				.requestMatchers("/api/v1/auth/**", "/actuator/health/**", "/actuator/info", "/v3/api-docs/**",
 						"/swagger-ui/**", "/swagger-ui.html")
 				.permitAll()
-				.requestMatchers(HttpMethod.GET, "/api/v1/events", "/api/v1/events/*/seats")
+				.requestMatchers(HttpMethod.GET, "/api/v1/events", "/api/v1/events/{id:\\d+}",
+						"/api/v1/events/*/seats")
 				.permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/v1/events")
 				.hasRole(Role.ADMIN.name())

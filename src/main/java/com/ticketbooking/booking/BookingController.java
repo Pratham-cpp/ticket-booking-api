@@ -1,5 +1,6 @@
 package com.ticketbooking.booking;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -57,8 +58,13 @@ class BookingController {
 	record CreateBookingRequest(@NotNull Long eventId, @NotEmpty @Size(max = 10) Set<@NotNull Long> seatIds) {
 	}
 
+	/**
+	 * @param expiresIn seconds left to pay, or 0 if there is nothing to pay for. Clients count down
+	 * from this, because their own clock may be wrong. Not a primitive, so that saved responses
+	 * from before this field existed can still be read.
+	 */
 	record BookingResponse(long id, long eventId, BookingStatus status, long totalPaise, Instant expiresAt,
-			List<BookedSeatResponse> seats) {
+			Long expiresIn, List<BookedSeatResponse> seats) {
 
 		static BookingResponse from(BookingDetails details, Instant now) {
 			var booking = details.booking();
@@ -66,8 +72,11 @@ class BookingController {
 				.stream()
 				.map(seat -> new BookedSeatResponse(seat.id(), seat.label(), seat.pricePaise()))
 				.toList();
-			return new BookingResponse(booking.getId(), booking.getEventId(), booking.getStatusAt(now),
-					booking.getTotalPaise(), booking.getExpiresAt(), seats);
+			var status = booking.getStatusAt(now);
+			long expiresIn = status == BookingStatus.PENDING ? Duration.between(now, booking.getExpiresAt()).toSeconds()
+					: 0;
+			return new BookingResponse(booking.getId(), booking.getEventId(), status, booking.getTotalPaise(),
+					booking.getExpiresAt(), expiresIn, seats);
 		}
 
 	}
@@ -108,13 +117,21 @@ class BookingController {
 		return BookingResponse.from(bookingService.cancel(userId(jwt), id, now), now);
 	}
 
+	@GetMapping("/{id}")
+	@Operation(summary = "Get one of your own bookings")
+	BookingResponse get(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+		return BookingResponse.from(bookingService.find(userId(jwt), id), Instant.now());
+	}
+
 	@GetMapping
-	@Operation(summary = "List your own bookings, newest first", description = "A size above 50 is treated as 50.")
+	@Operation(summary = "List your own bookings, newest first",
+			description = "Add event_id to see only one event. A size above 50 is treated as 50.")
 	PageResponse<BookingResponse> list(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+			@RequestParam(name = "event_id", required = false) Long eventId,
 			@RequestParam(defaultValue = "0") @Min(0) @Max(1_000_000) int page,
 			@RequestParam(defaultValue = "20") @Min(1) int size) {
 		var now = Instant.now();
-		var result = bookingService.findOwn(userId(jwt), page, size);
+		var result = bookingService.findOwn(userId(jwt), eventId, page, size);
 		return new PageResponse<>(result.map(details -> BookingResponse.from(details, now)).getContent(),
 				result.getNumber(), result.getSize(), result.getTotalElements());
 	}

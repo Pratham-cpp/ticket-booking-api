@@ -103,11 +103,22 @@ class BookingService {
 		}
 	}
 
-	/** One page of this user's bookings, newest first. Loads the seats of all of them in one go. */
 	@Transactional(readOnly = true)
-	Page<BookingDetails> findOwn(long userId, int page, int size) {
+	BookingDetails find(long userId, long bookingId) {
+		findOwn(userId, bookingId);
+		return reload(bookingId);
+	}
+
+	/**
+	 * One page of this user's bookings, newest first. Loads the seats of all of them in one go.
+	 * @param eventId only bookings for this event, or null for all of them
+	 */
+	@Transactional(readOnly = true)
+	Page<BookingDetails> findOwn(long userId, Long eventId, int page, int size) {
 		var sort = Sort.by("createdAt", "id").descending();
-		var found = bookings.findByUserId(userId, PageRequest.of(page, Math.min(size, PageResponse.MAX_SIZE), sort));
+		var pageable = PageRequest.of(page, Math.min(size, PageResponse.MAX_SIZE), sort);
+		var found = eventId == null ? bookings.findByUserId(userId, pageable)
+				: bookings.findByUserIdAndEventId(userId, eventId, pageable);
 		var seatIds = found.stream().flatMap(booking -> booking.getSeatIds().stream()).collect(Collectors.toSet());
 		var seatsById = seatClaims.find(seatIds)
 			.stream()

@@ -115,6 +115,12 @@ class EventController {
 		return toResponse(eventService.findBookedBy(userId(jwt), page, size));
 	}
 
+	@GetMapping("/{id}")
+	@Operation(summary = "Get one event")
+	EventResponse get(@PathVariable long id) {
+		return EventResponse.from(eventService.find(id));
+	}
+
 	@GetMapping("/{id}/seats")
 	@Operation(summary = "List every seat of an event")
 	List<SeatResponse> seats(@PathVariable long id) {

@@ -61,6 +61,11 @@ class EventService {
 		return PageRequest.of(page, Math.min(size, PageResponse.MAX_SIZE), Sort.by("startsAt", "id"));
 	}
 
+	Event find(long eventId) {
+		return events.findById(eventId)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+	}
+
 	/** Fails with 404 for an unknown event, so it is not mistaken for one without seats. */
 	List<Seat> findSeats(long eventId) {
 		if (!events.existsById(eventId)) {

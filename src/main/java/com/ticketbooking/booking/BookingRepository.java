@@ -18,6 +18,8 @@ interface BookingRepository extends JpaRepository<Booking, Long> {
 
 	Page<Booking> findByUserId(long userId, Pageable pageable);
 
+	Page<Booking> findByUserIdAndEventId(long userId, long eventId, Pageable pageable);
+
 	@Query("SELECT b.id FROM Booking b WHERE b.status = PENDING AND b.expiresAt <= :now ORDER BY b.expiresAt")
 	List<Long> findOverdueIds(Instant now, Limit limit);
 
