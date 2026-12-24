@@ -29,11 +29,14 @@ interface SeatRepository extends JpaRepository<Seat, Long> {
 	/**
 	 * Holds one seat if it is free, or if its previous hold has ended. Checking and changing
 	 * in one statement leaves no gap for another request to take the seat in between.
+	 * <p>
+	 * An update query skips the automatic {@code @Version} handling, so it raises the version
+	 * itself. Code that loaded the seat earlier then cannot save its old copy over this hold.
 	 * @return 1 if the seat is now held, 0 if someone else has it
 	 */
 	@Modifying
 	@Query("""
-			UPDATE Seat s SET s.status = HELD, s.heldUntil = :heldUntil
+			UPDATE Seat s SET s.status = HELD, s.heldUntil = :heldUntil, s.version = s.version + 1
 			WHERE s.id = :seatId
 			AND (s.status = AVAILABLE OR (s.status = HELD AND s.heldUntil < :now))
 			""")

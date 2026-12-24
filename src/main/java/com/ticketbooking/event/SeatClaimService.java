@@ -3,6 +3,7 @@ package com.ticketbooking.event;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -58,7 +59,9 @@ public class SeatClaimService {
 	 * already held here.
 	 */
 	private void holdAll(Set<Long> seatIds, Instant now, Instant heldUntil) {
-		for (long seatId : seatIds) {
+		// Every booking locks its seats in the same order, lowest id first. Otherwise two
+		// bookings could each hold a seat the other is waiting for, which is a deadlock.
+		for (long seatId : new TreeSet<>(seatIds)) {
 			if (seats.hold(seatId, now, heldUntil) == 0) {
 				throw new ResponseStatusException(HttpStatus.CONFLICT, "A seat is no longer available");
 			}
