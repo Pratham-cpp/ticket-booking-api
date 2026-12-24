@@ -59,6 +59,24 @@ Never edit a migration that has already run: Flyway compares checksums and refus
 **Known gap:** there is no rate limiting, so nothing slows down someone who guesses passwords or holds seats
 over and over.
 
+## Reliability and monitoring
+
+- **Health:** `/actuator/health/liveness` says whether the app itself works. `/actuator/health/readiness` also
+  checks the database. They are separate because restarting the app does not repair a database.
+- **When the database is down:** requests get a 503 after about 5 seconds. The app keeps running and works again
+  as soon as the database is back.
+- **Time limits:** 5 seconds to get one of the 10 database connections, and 5 seconds for each transaction. A
+  database that stops answering in the middle of a query is given up on after 10 seconds.
+- **Shutdown:** requests in progress get 20 seconds to finish.
+- **Logs:** every request has an ID, on each of its log lines and in the `X-Request-Id` header of the answer. The
+  Docker image writes one JSON object per line. To find a problem, search Render's logs for the ID.
+- **Metrics:** admins can read `/actuator/metrics`, for example `/actuator/metrics/http.server.requests` or
+  `/actuator/metrics/hikaricp.connections.active`.
+- **Error tracking:** unexpected errors go to Sentry if `SENTRY_DSN` is set. `SENTRY_ENVIRONMENT` tells staging and
+  production apart. Tokens, passwords and visitor addresses are not sent.
+- **Downtime alert:** `.github/workflows/uptime.yml` checks staging four times a day, and GitHub emails when it
+  fails. A real production app would need a check every minute, which the free database hours do not allow.
+
 ## Performance
 
 Load test results, query times and how to repeat them are in [performance/README.md](performance/README.md).
@@ -84,7 +102,7 @@ Do this once for staging and once for production.
    the private image.
 3. **Render:** create a web service from an existing image, `ghcr.io/pratham-cpp/ticket-booking-api:<commit>`,
    with that token as the registry credential. Choose the free plan and set the health check path to
-   `/actuator/health`. Add these environment variables:
+   `/actuator/health/liveness`. Add these environment variables:
 
    | Name | Value |
    |---|---|
@@ -92,6 +110,7 @@ Do this once for staging and once for production.
    | `DB_USERNAME`, `DB_PASSWORD` | From Neon |
    | `JWT_SECRET` | A new random value, different for each environment |
    | `UI_ORIGIN` | The address of the UI, with no slash at the end |
+   | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | Optional: the address of a Sentry project, and `staging` or `production` |
 
 4. **GitHub:** under Settings, Secrets and variables, Actions, add:
 

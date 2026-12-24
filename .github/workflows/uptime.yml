@@ -1,0 +1,22 @@
+name: Uptime
+
+# GitHub sends an email when this fails. Four times a day, because each check wakes the app and
+# the database, and checking every few minutes would use up Neon's free hours.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    if: vars.STAGING_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/check-health.sh
+        env:
+          APP_URL: ${{ vars.STAGING_URL }}
