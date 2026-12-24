@@ -11,11 +11,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.ticketbooking.PageResponse;
+
 /** Creates events with their seats, and finds events and seats. */
 @Service
 class EventService {
-
-	static final int MAX_PAGE_SIZE = 50;
 
 	private final EventRepository events;
 
@@ -45,7 +45,7 @@ class EventService {
 	Page<Event> findUpcoming(int page, int size) {
 		// The id breaks ties, so events with the same start time never swap pages.
 		var sort = Sort.by("startsAt", "id");
-		return events.findByStartsAtAfter(Instant.now(), PageRequest.of(page, Math.min(size, MAX_PAGE_SIZE), sort));
+		return events.findByStartsAtAfter(Instant.now(), PageRequest.of(page, Math.min(size, PageResponse.MAX_SIZE), sort));
 	}
 
 	/** Fails with 404 for an unknown event, so it is not mistaken for one without seats. */

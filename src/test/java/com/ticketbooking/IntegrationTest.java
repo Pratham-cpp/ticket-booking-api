@@ -17,7 +17,9 @@ import org.springframework.context.annotation.Import;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(useMainMethod = UseMainMethod.ALWAYS,
-		properties = "app.jwt.secret=a-secret-used-only-by-the-automated-tests")
+		properties = { "app.jwt.secret=a-secret-used-only-by-the-automated-tests",
+				// Tests run the expiry job themselves, so it cannot change data at random moments.
+				"app.booking.expiry-check-interval=1h" })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 public @interface IntegrationTest {

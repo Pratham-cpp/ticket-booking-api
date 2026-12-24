@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketbooking.OpenApiConfig;
+import com.ticketbooking.PageResponse;
 import com.ticketbooking.event.EventService.SeatRow;
 
 import io.swagger.v3.oas.annotations.Operation;

@@ -7,20 +7,26 @@ import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketbooking.OpenApiConfig;
-import com.ticketbooking.booking.BookingService.NewBooking;
+import com.ticketbooking.PageResponse;
+import com.ticketbooking.booking.BookingService.BookingDetails;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -48,13 +54,13 @@ class BookingController {
 	record BookingResponse(long id, long eventId, BookingStatus status, long totalPaise, Instant expiresAt,
 			List<BookedSeatResponse> seats) {
 
-		static BookingResponse from(NewBooking created) {
-			var booking = created.booking();
-			var seats = created.seats()
+		static BookingResponse from(BookingDetails details, Instant now) {
+			var booking = details.booking();
+			var seats = details.seats()
 				.stream()
 				.map(seat -> new BookedSeatResponse(seat.id(), seat.label(), seat.pricePaise()))
 				.toList();
-			return new BookingResponse(booking.getId(), booking.getEventId(), booking.getStatus(),
+			return new BookingResponse(booking.getId(), booking.getEventId(), booking.getStatusAt(now),
 					booking.getTotalPaise(), booking.getExpiresAt(), seats);
 		}
 
@@ -69,8 +75,39 @@ class BookingController {
 			description = "All or nothing: if any seat is taken, the answer is 409 and no seat is held.")
 	BookingResponse create(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
 			@Valid @RequestBody CreateBookingRequest request) {
-		long userId = Long.parseLong(jwt.getSubject());
-		return BookingResponse.from(bookingService.create(userId, request.eventId(), request.seatIds()));
+		var created = bookingService.create(userId(jwt), request.eventId(), request.seatIds());
+		return BookingResponse.from(created, Instant.now());
+	}
+
+	@PostMapping("/{id}/confirm")
+	@Operation(summary = "Pay for a held booking (mock payment)",
+			description = "Answers 409 if the hold has ended or the booking is already finished.")
+	BookingResponse confirm(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+		var now = Instant.now();
+		return BookingResponse.from(bookingService.confirm(userId(jwt), id, now), now);
+	}
+
+	@PostMapping("/{id}/cancel")
+	@Operation(summary = "Cancel a pending or confirmed booking and free its seats",
+			description = "Answers 409 if the event has started or the booking is already finished.")
+	BookingResponse cancel(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+		var now = Instant.now();
+		return BookingResponse.from(bookingService.cancel(userId(jwt), id, now), now);
+	}
+
+	@GetMapping
+	@Operation(summary = "List your own bookings, newest first", description = "A size above 50 is treated as 50.")
+	PageResponse<BookingResponse> list(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+			@RequestParam(defaultValue = "0") @Min(0) @Max(1_000_000) int page,
+			@RequestParam(defaultValue = "20") @Min(1) int size) {
+		var now = Instant.now();
+		var result = bookingService.findOwn(userId(jwt), page, size);
+		return new PageResponse<>(result.map(details -> BookingResponse.from(details, now)).getContent(),
+				result.getNumber(), result.getSize(), result.getTotalElements());
+	}
+
+	private static long userId(Jwt jwt) {
+		return Long.parseLong(jwt.getSubject());
 	}
 
 }

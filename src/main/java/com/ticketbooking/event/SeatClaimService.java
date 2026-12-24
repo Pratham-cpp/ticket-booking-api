@@ -1,6 +1,7 @@
 package com.ticketbooking.event;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -11,7 +12,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Reserves seats for a booking. */
+/**
+ * Holds, books and frees seats for bookings. Always works through seats in id order, so
+ * bookings that share seats cannot deadlock.
+ */
 @Service
 public class SeatClaimService {
 
@@ -24,7 +28,13 @@ public class SeatClaimService {
 		this.seats = seats;
 	}
 
-	public record ClaimedSeat(long id, String label, long pricePaise) {
+	/** What other packages may know about a seat. */
+	public record SeatInfo(long id, String label, long pricePaise) {
+
+		private static SeatInfo from(Seat seat) {
+			return new SeatInfo(seat.getId(), seat.getLabel(), seat.getPricePaise());
+		}
+
 	}
 
 	/**
@@ -33,7 +43,7 @@ public class SeatClaimService {
 	 * back.
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public List<ClaimedSeat> claim(long eventId, Set<Long> seatIds, Instant now, Instant heldUntil) {
+	public List<SeatInfo> claim(long eventId, Set<Long> seatIds, Instant now, Instant heldUntil) {
 		var event = events.findById(eventId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
 		if (!event.getStartsAt().isAfter(now)) {
@@ -47,9 +57,33 @@ public class SeatClaimService {
 
 		holdAll(seatIds, now, heldUntil);
 
-		return requested.stream()
-			.map(seat -> new ClaimedSeat(seat.getId(), seat.getLabel(), seat.getPricePaise()))
-			.toList();
+		return requested.stream().map(SeatInfo::from).toList();
+	}
+
+	/** Makes the holds of one booking permanent, or throws a 409 if any of them was lost. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void book(Set<Long> seatIds, Instant heldUntil) {
+		for (long seatId : new TreeSet<>(seatIds)) {
+			if (seats.book(seatId, heldUntil) == 0) {
+				throw new ResponseStatusException(HttpStatus.CONFLICT, "The hold on a seat has ended");
+			}
+		}
+	}
+
+	/** Frees the seats of one booking. Skips any that someone else has claimed since. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void release(Set<Long> seatIds, Instant heldUntil) {
+		for (long seatId : new TreeSet<>(seatIds)) {
+			seats.release(seatId, heldUntil);
+		}
+	}
+
+	public boolean hasStarted(long eventId, Instant now) {
+		return !events.findById(eventId).orElseThrow().getStartsAt().isAfter(now);
+	}
+
+	public List<SeatInfo> find(Collection<Long> seatIds) {
+		return seats.findByIdInOrderById(seatIds).stream().map(SeatInfo::from).toList();
 	}
 
 	/**

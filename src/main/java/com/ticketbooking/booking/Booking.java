@@ -3,6 +3,7 @@ package com.ticketbooking.booking;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.ElementCollection;
@@ -60,12 +61,25 @@ class Booking {
 		return id;
 	}
 
+	Long getUserId() {
+		return userId;
+	}
+
 	Long getEventId() {
 		return eventId;
 	}
 
-	BookingStatus getStatus() {
-		return status;
+	/**
+	 * The status a customer should see. A pending booking whose time is up counts as EXPIRED,
+	 * even if the expiry job has not reached it yet.
+	 */
+	BookingStatus getStatusAt(Instant now) {
+		boolean timeIsUp = status == BookingStatus.PENDING && !expiresAt.isAfter(now);
+		return timeIsUp ? BookingStatus.EXPIRED : status;
+	}
+
+	Set<Long> getSeatIds() {
+		return seats.stream().map(BookedSeat::seatId).collect(Collectors.toSet());
 	}
 
 	long getTotalPaise() {

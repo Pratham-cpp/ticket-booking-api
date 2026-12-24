@@ -147,7 +147,8 @@ class EventApiTests {
 			.extractingPath("$.paths")
 			.asMap()
 			.containsOnlyKeys("/api/v1/auth/signup", "/api/v1/auth/login", "/api/v1/auth/refresh",
-					"/api/v1/auth/logout", "/api/v1/events", "/api/v1/events/{id}/seats", "/api/v1/bookings");
+					"/api/v1/auth/logout", "/api/v1/events", "/api/v1/events/{id}/seats", "/api/v1/bookings",
+					"/api/v1/bookings/{id}/confirm", "/api/v1/bookings/{id}/cancel");
 		assertThat(docs).bodyJson()
 			.extractingPath("$.components.schemas.EventResponse.properties")
 			.asMap()

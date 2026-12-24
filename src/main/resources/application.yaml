@@ -17,6 +17,8 @@ spring:
     open-in-view: false
     properties:
       hibernate.jdbc.time_zone: UTC
+      # Loads the seats of up to 50 bookings in one query, not one query per booking.
+      hibernate.default_batch_fetch_size: 50
   jackson:
     # JSON uses snake_case (starts_at), Java uses camelCase (startsAt).
     property-naming-strategy: SNAKE_CASE
@@ -26,6 +28,8 @@ spring:
       enabled: true
 
 app:
+  booking:
+    expiry-check-interval: 30s
   jwt:
     secret: ${JWT_SECRET}
     access-token-ttl: 15m
