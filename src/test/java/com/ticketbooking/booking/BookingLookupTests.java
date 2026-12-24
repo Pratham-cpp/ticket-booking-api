@@ -79,6 +79,16 @@ class BookingLookupTests {
 	}
 
 	@Test
+	void timeLeftIsRoundedUpUntilTheHoldEnds() {
+		var details = bookingService.find(asha, booking);
+		var end = details.booking().getExpiresAt();
+
+		assertThat(BookingController.BookingResponse.from(details, end.minusMillis(1500)).expiresIn()).isEqualTo(2);
+		assertThat(BookingController.BookingResponse.from(details, end.minusMillis(1)).expiresIn()).isEqualTo(1);
+		assertThat(BookingController.BookingResponse.from(details, end).expiresIn()).isZero();
+	}
+
+	@Test
 	void finishedBookingHasNoTimeLeft() {
 		bookingService.cancel(asha, booking, Instant.now());
 

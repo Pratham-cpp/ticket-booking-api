@@ -59,7 +59,8 @@ class BookingController {
 	}
 
 	/**
-	 * @param expiresIn seconds left to pay, or 0 if there is nothing to pay for. Clients count down
+	 * @param expiresIn seconds left to pay, or 0 if there is nothing to pay for. Rounded up, so that a
+	 * countdown never ends while the seats are still held. Clients count down
 	 * from this, because their own clock may be wrong. Not a primitive, so that saved responses
 	 * from before this field existed can still be read.
 	 */
@@ -73,8 +74,8 @@ class BookingController {
 				.map(seat -> new BookedSeatResponse(seat.id(), seat.label(), seat.pricePaise()))
 				.toList();
 			var status = booking.getStatusAt(now);
-			long expiresIn = status == BookingStatus.PENDING ? Duration.between(now, booking.getExpiresAt()).toSeconds()
-					: 0;
+			long expiresIn = status == BookingStatus.PENDING
+					? Duration.between(now, booking.getExpiresAt()).plusNanos(999_999_999).toSeconds() : 0;
 			return new BookingResponse(booking.getId(), booking.getEventId(), status, booking.getTotalPaise(),
 					booking.getExpiresAt(), expiresIn, seats);
 		}
