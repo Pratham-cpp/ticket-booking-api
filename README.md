@@ -49,3 +49,47 @@ Never edit a migration that has already run: Flyway compares checksums and refus
 ## Performance
 
 Load test results, query times and how to repeat them are in [performance/README.md](performance/README.md).
+
+## Pipeline and deployment
+
+Every push to `main` runs `.github/workflows/pipeline.yml`. Each step runs only if the one before it worked:
+
+1. **Test:** builds the app and runs all tests.
+2. **Image:** puts the tested jar in a Docker image, tagged with its Git commit.
+3. **Staging:** deploys the image to Render and waits until that version answers and can read its database.
+4. **Production:** deploys the same image, only if staging worked.
+
+Pull requests run only the tests. Staging and production are skipped until they are set up.
+
+### Set up an environment
+
+Do this once for staging and once for production.
+
+1. **Neon:** create a project with PostgreSQL 18, in a region close to the Render one. Use a separate project
+   for each environment.
+2. **GitHub:** create a classic personal access token with only `read:packages`. Render uses it to download
+   the private image.
+3. **Render:** create a web service from an existing image, `ghcr.io/pratham-cpp/ticket-booking-api:<commit>`,
+   with that token as the registry credential. Choose the free plan and set the health check path to
+   `/actuator/health`. Add these environment variables:
+
+   | Name | Value |
+   |---|---|
+   | `DB_URL` | `jdbc:postgresql://<Neon host>/<database>?sslmode=require` |
+   | `DB_USERNAME`, `DB_PASSWORD` | From Neon |
+   | `JWT_SECRET` | A new random value, different for each environment |
+   | `UI_ORIGIN` | The address of the UI, with no slash at the end |
+
+4. **GitHub:** under Settings, Secrets and variables, Actions, add:
+
+   | Kind | Staging | Production |
+   |---|---|---|
+   | Secret: the deploy hook URL from Render | `STAGING_DEPLOY_HOOK` | `PRODUCTION_DEPLOY_HOOK` |
+   | Variable: the app's address, no slash at the end | `STAGING_URL` | `PRODUCTION_URL` |
+
+### Good to know
+
+- **Slow first request:** Render's free plan stops the app after 15 minutes without traffic. The next request
+  has to wait for it to start, which takes a minute or more.
+- **Going back a version:** in Render, roll back to an earlier deploy. Its image is still in the registry.
+  Database migrations are not undone, so each one must also work with the previous version of the app.

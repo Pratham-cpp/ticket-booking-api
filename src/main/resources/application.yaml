@@ -27,6 +27,25 @@ spring:
     problemdetails:
       enabled: true
 
+server:
+  # Hosting providers choose the port through this variable.
+  port: ${PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  info:
+    env:
+      # Shows the "info" values below at /actuator/info, and nothing else.
+      enabled: true
+
+info:
+  app:
+    # The Git commit, set when the Docker image is built.
+    version: ${APP_VERSION:local}
+
 app:
   cors:
     allowed-origin: ${UI_ORIGIN}

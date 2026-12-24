@@ -41,8 +41,8 @@ class SecurityConfig {
 				// Without this, an internal error would be reported as 401.
 				.dispatcherTypeMatchers(DispatcherType.ERROR)
 				.permitAll()
-				.requestMatchers("/api/v1/auth/**", "/actuator/health/**", "/v3/api-docs/**", "/swagger-ui/**",
-						"/swagger-ui.html")
+				.requestMatchers("/api/v1/auth/**", "/actuator/health/**", "/actuator/info", "/v3/api-docs/**",
+						"/swagger-ui/**", "/swagger-ui.html")
 				.permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/v1/events", "/api/v1/events/*/seats")
 				.permitAll()

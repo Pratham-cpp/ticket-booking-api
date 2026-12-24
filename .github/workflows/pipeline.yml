@@ -1,0 +1,107 @@
+name: Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Jobs may only read the code, unless one asks for more below.
+permissions:
+  contents: read
+
+# One run at a time for each branch, so two deployments never overlap.
+concurrency:
+  group: pipeline-${{ github.ref }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+      - name: Build and run all tests
+        run: ./mvnw --batch-mode verify
+      - name: Keep the tested jar for the image
+        uses: actions/upload-artifact@v7
+        with:
+          name: jar
+          path: target/*.jar
+          if-no-files-found: error
+          retention-days: 1
+      - name: Keep the test reports if something failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: target/surefire-reports
+          retention-days: 7
+
+  image:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      name: ${{ steps.name.outputs.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: jar
+          path: target
+      # Every image keeps its commit as its tag, so an older one is always there to go back to.
+      - name: Choose the image name
+        id: name
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          build-args: VERSION=${{ github.sha }}
+          tags: ${{ steps.name.outputs.name }}
+          cache-from: type=gha
+          cache-to: type=gha
+
+  # The deploy jobs are skipped until their address is set in the repository's variables.
+  staging:
+    needs: image
+    if: vars.STAGING_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/deploy.sh
+        env:
+          DEPLOY_HOOK: ${{ secrets.STAGING_DEPLOY_HOOK }}
+          APP_URL: ${{ vars.STAGING_URL }}
+          IMAGE: ${{ needs.image.outputs.name }}
+          VERSION: ${{ github.sha }}
+
+  # Runs only if staging worked, and uses the same image.
+  production:
+    needs: [image, staging]
+    if: vars.PRODUCTION_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/deploy.sh
+        env:
+          DEPLOY_HOOK: ${{ secrets.PRODUCTION_DEPLOY_HOOK }}
+          APP_URL: ${{ vars.PRODUCTION_URL }}
+          IMAGE: ${{ needs.image.outputs.name }}
+          VERSION: ${{ github.sha }}

@@ -1,0 +1,3 @@
+# Send only the finished jar to Docker. This also keeps .env out of the image.
+*
+!target/*.jar
