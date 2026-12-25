@@ -1,6 +1,103 @@
 # ticket-booking-api
 
-Backend for a ticket booking system. Spring Boot, PostgreSQL and Flyway.
+The backend of an event ticketing site: browse events, hold seats for 5 minutes, and pay (simulated). Its main
+job is to **never sell the same seat twice**, even when many people want it at the same moment.
+
+[Live site](https://ticket-booking-ui-kohl.vercel.app) ·
+[API docs](https://ticket-booking-api-wc28.onrender.com/swagger-ui.html) ·
+[Code of the website](https://github.com/Pratham-cpp/ticket-booking-ui)
+
+Both run on free servers that sleep when nobody uses them, so the first visit can take a minute or more.
+
+**Built with:** Java 25, Spring Boot 4, PostgreSQL 18, Flyway, JWT, Docker, Testcontainers, GitHub Actions, k6.
+
+## Results
+
+| What was tested | Result |
+|---|---|
+| 100 people book the same seat at once | 1 succeeds, 99 are told it is taken |
+| "My bookings" with 500,000 bookings stored | 95% of answers within 13 ms, down from 240 ms |
+| The database is stopped, then started | Clear 503 answers, then working again within a second, without a restart |
+| Limited to 0.1 CPU and 512 MB, like the free server | About 40 read requests a second, or 1 full visit with login and payment a second |
+
+All of these were measured on a laptop, not on the live server. How, and the full numbers:
+[performance/README.md](performance/README.md).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser -->|loads the site| UI["Website<br/>Next.js on Vercel"]
+    Browser -->|"REST and JWT"| API["This API<br/>Spring Boot on Render"]
+    API --> DB[("PostgreSQL<br/>on Neon")]
+    Job["Expiry job, every 30 s<br/>(inside the API)"] --> DB
+    Push["Push to main"] --> CI["GitHub Actions<br/>test, build image"] -->|deploys| API
+```
+
+The code is grouped by feature (`auth`, `event`, `booking`, `idempotency`, `payment`), so everything about one
+topic is in one place.
+
+A booking goes through these steps:
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: hold seats for 5 minutes
+    PENDING --> CONFIRMED: pay in time
+    PENDING --> EXPIRED: time runs out
+    PENDING --> CANCELLED: cancel
+    CONFIRMED --> CANCELLED: cancel before the event starts
+```
+
+## How a seat is never sold twice
+
+The dangerous way is to read the seat, see that it is free, and then save it as taken. Two requests can both
+read "free" before either saves. These are the usual fixes, each tried by 50 clients at once:
+
+| Method | How it works | All want one seat | Spread over 10,000 seats |
+|---|---|---|---|
+| Pessimistic lock | Lock the row, then read and change it. Others wait. | 1,300 a second | 25,000 a second |
+| Optimistic lock | Read a version number, and save only if it is unchanged | 1,700 a second, but 91% are refused | 25,000 a second |
+| **Conditional update (used here)** | One statement: take the seat *if* it is free | 1,600 a second | 29,000 a second |
+
+In this test the seat was always free, so the 91% were refused only because someone else had changed the row in
+between. They would have to try again.
+
+The conditional update is the simplest of the three: the check and the change are one statement, so there is no
+gap between them, no lock to hold during a second trip to the database, and no retry to write. The database reports
+how many rows changed: 1 means you got the seat, 0 means someone else has it.
+
+Three more things protect a booking:
+
+- **Several seats are all or nothing.** They are held in one transaction, always in the same order, so two
+  bookings can never wait for each other forever (a deadlock).
+- **The database has the last word.** A unique index allows only one confirmed booking for each seat, even if the
+  Java code had a bug.
+- **Paying twice is harmless.** A retry with the same `Idempotency-Key` gets the first answer again.
+
+## Trade-offs
+
+| Choice | What it gives | What it costs |
+|---|---|---|
+| Seats are held for 5 minutes | Time to pay without losing the seat | Someone can block seats without buying them |
+| Access tokens are not stored on the server | No database lookup for each request | A logged-out or demoted user keeps access for up to 15 minutes |
+| The expiry job runs inside the API | Nothing extra to run | It stops while the free server sleeps. Seats are still safe, because each booking checks the time itself. |
+| Lists are read straight from PostgreSQL | Always correct, and nothing to keep in sync | Every visitor uses the database |
+| One database for everything | Bookings and seats change together, or not at all | It is the first part to reach its limit |
+
+**Known gap:** there is no rate limiting yet, so nothing slows down someone who guesses passwords or holds seats
+over and over. It is planned as a separate gateway in front of this API, which other projects can use too.
+
+## How it could grow
+
+In this order, and only when measurements ask for it:
+
+1. **A bigger server.** On the free one, checking passwords is the limit, because BCrypt is slow on purpose.
+2. **A cache for events and seat maps.** They are read far more often than they change. Booking would still ask
+   the database, so an old seat map could never sell a seat twice.
+3. **Several copies of the API.** Requests share nothing in memory, so this already works. The expiry job would run
+   in every copy, which is safe but wasteful.
+4. **A waiting room for popular events,** so that a rush reaches the database at a pace it can handle.
+5. **Read replicas,** and later splitting the data by event, because a booking never touches two events.
 
 ## Requirements
 
@@ -23,7 +120,19 @@ older `.env`, the app will not start: add `UI_ORIGIN=http://localhost:3000`.
 
 ## API docs
 
-With the app running, open <http://localhost:8080/swagger-ui.html>. The raw spec is at `/v3/api-docs`.
+With the app running, open <http://localhost:8080/swagger-ui.html>. The raw spec is at `/v3/api-docs`. Every
+endpoint has examples, and a test fails if a new one has none.
+
+Every error has the same shape. `errors` is there only if some of the input was wrong:
+
+```json
+{
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "Some of the input is not valid.",
+  "errors": [{ "field": "rows[0].seat_count", "message": "must be greater than or equal to 1" }]
+}
+```
 
 ## Create an admin
 
@@ -55,9 +164,6 @@ Never edit a migration that has already run: Flyway compares checksums and refus
 - **Secrets:** come only from environment variables. The app refuses to start without them.
 - **HTTPS:** Render redirects HTTP to HTTPS, and the app tells browsers to always use HTTPS.
 - **Browsers:** only the website in `UI_ORIGIN` may call the API.
-
-**Known gap:** there is no rate limiting, so nothing slows down someone who guesses passwords or holds seats
-over and over.
 
 ## Reliability and monitoring
 

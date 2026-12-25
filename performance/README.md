@@ -44,6 +44,40 @@ An earlier setup ran the app on Windows and only k6 in Docker. In one of its two
 out before reaching the app. The cause wasn't found and it didn't happen again, but the test now runs
 entirely inside Docker.
 
+## Three ways to claim a seat
+
+50 clients, 8 seconds each, run twice with `pgbench` inside a PostgreSQL container on 25 December 2026:
+
+| Method | One seat | Refused | 10,000 seats | Refused |
+|---|---|---|---|---|
+| Pessimistic (`SELECT ... FOR UPDATE`) | 1,311 and 1,305 a second | 0% | 25,137 and 24,374 a second | 0% |
+| Optimistic (version check) | 1,708 and 1,707 a second | 90.6% | 25,396 and 25,023 a second | 0.4% |
+| Conditional update | 1,608 and 1,633 a second | 0% | 28,915 and 29,394 a second | 0% |
+
+The seat was free in every attempt, so a refusal means that the method would need a retry. The clients ran beside the
+database. With a network in between, the two methods that need an extra query would fall further behind.
+
+```powershell
+docker run -d --rm --name lock-db -e POSTGRES_PASSWORD=local -v "${PWD}/performance:/performance:ro" postgres:18
+docker exec lock-db bash /performance/locking/compare.sh
+docker stop lock-db
+```
+
+## On a server as small as the free one
+
+Measured on 25 December 2026 with the app limited to 0.1 CPU and 512 MB, like Render's free plan, and PostgreSQL to
+0.25 CPU and 1 GB, with the same test data. A laptop's CPU is probably faster than Render's, so the live server may
+manage less.
+
+| Request | Result |
+|---|---|
+| List events, or open a seat map | About 40 a second, p95 200 ms |
+| Open a seat map, book and pay | About 4 a second |
+| Log in | About 1.4 a second |
+| A full visit (list, log in, seat map, book, pay, my bookings) | 1 a second works well (p95 593 ms). At 2 a second, p95 is 8 s. |
+
+No request failed, even at 2 visits a second.
+
 ## Run it yourself
 
 Run these from the project folder, with Docker running and `.env` filled in. They don't touch your
