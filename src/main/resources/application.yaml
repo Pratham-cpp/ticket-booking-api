@@ -44,10 +44,15 @@ spring:
   jackson:
     # JSON uses snake_case (starts_at), Java uses camelCase (startsAt).
     property-naming-strategy: SNAKE_CASE
-  mvc:
-    # Return errors as standard "problem details" JSON (RFC 9457).
-    problemdetails:
-      enabled: true
+  web:
+    # Error messages are always in English, whatever language the browser prefers.
+    locale: en
+    locale-resolver: fixed
+
+springdoc:
+  # OpenApiConfig describes the shared errors, with examples.
+  override-with-generic-response: false
+  default-produces-media-type: application/json
 
 server:
   # Hosting providers choose the port through this variable.
@@ -99,6 +104,10 @@ info:
 app:
   cors:
     allowed-origin: ${UI_ORIGIN}
+  cleanup:
+    # Soon after the start, because the free server never stays awake for long.
+    initial-delay: 1m
+    interval: 6h
   booking:
     expiry-check-interval: 30s
   jwt:

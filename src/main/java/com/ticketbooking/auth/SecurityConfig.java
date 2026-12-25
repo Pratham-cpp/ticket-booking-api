@@ -31,7 +31,7 @@ class SecurityConfig {
 	 * Anything not listed needs a login, so a new endpoint is never public by accident.
 	 */
 	@Bean
-	SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+	SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityErrors errors) throws Exception {
 		return http
 			// CSRF attacks rely on cookies being sent automatically. This API uses none.
 			.csrf(AbstractHttpConfigurer::disable)
@@ -55,7 +55,10 @@ class SecurityConfig {
 				.hasRole(Role.ADMIN.name())
 				.anyRequest()
 				.authenticated())
-			.oauth2ResourceServer(server -> server.jwt(Customizer.withDefaults()))
+			.exceptionHandling(handling -> handling.authenticationEntryPoint(errors).accessDeniedHandler(errors))
+			.oauth2ResourceServer(server -> server.jwt(Customizer.withDefaults())
+				.authenticationEntryPoint(errors)
+				.accessDeniedHandler(errors))
 			.build();
 	}
 

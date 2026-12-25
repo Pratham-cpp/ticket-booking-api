@@ -20,7 +20,7 @@ import org.springframework.context.annotation.Import;
 		properties = { "app.jwt.secret=a-secret-used-only-by-the-automated-tests",
 				"app.cors.allowed-origin=https://ui.example.com",
 				// Tests run the expiry job themselves, so it cannot change data at random moments.
-				"app.booking.expiry-check-interval=1h" })
+				"app.booking.expiry-check-interval=1h", "app.cleanup.initial-delay=1h" })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 public @interface IntegrationTest {

@@ -1,5 +1,8 @@
 package com.ticketbooking.idempotency;
 
+import java.sql.Timestamp;
+import java.time.Instant;
+
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -39,6 +42,10 @@ class IdempotencyKeyRepository {
 		jdbc.sql("UPDATE idempotency_keys SET response = ? WHERE user_id = ? AND key = ?")
 			.params(response, userId, key)
 			.update();
+	}
+
+	void deleteOlderThan(Instant time) {
+		jdbc.sql("DELETE FROM idempotency_keys WHERE created_at < ?").param(Timestamp.from(time)).update();
 	}
 
 }

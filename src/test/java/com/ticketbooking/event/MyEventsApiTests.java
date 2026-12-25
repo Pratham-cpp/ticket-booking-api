@@ -2,6 +2,7 @@ package com.ticketbooking.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -66,6 +67,40 @@ class MyEventsApiTests {
 
 		assertNames(get("hosted", admin, "ADMIN"), "Concert");
 		assertNames(get("hosted", insertUser("ADMIN"), "ADMIN"));
+	}
+
+	/** Such as when the first answer was lost on the way back. */
+	@Test
+	void retryingWithTheSameKeyCreatesOneEvent() {
+		var startsAt = Instant.now().plus(Duration.ofDays(1));
+
+		var first = createWithKey("key-1", "Concert", startsAt);
+		var retry = createWithKey("key-1", "Concert", startsAt);
+
+		assertThat(first).hasStatus(201);
+		assertThat(retry).hasStatus(201);
+		assertThat(bodyOf(retry)).isEqualTo(bodyOf(first));
+		assertNames(get("hosted", admin, "ADMIN"), "Concert");
+
+		assertThat(createWithKey("key-1", "Another concert", startsAt)).hasStatus(409);
+		assertThat(createWithKey("key-2", "Concert", startsAt)).hasStatus(201);
+		assertNames(get("hosted", admin, "ADMIN"), "Concert", "Concert");
+	}
+
+	private MvcTestResult createWithKey(String key, String name, Instant startsAt) {
+		return mvc.post()
+			.uri("/api/v1/events")
+			.header(HttpHeaders.AUTHORIZATION, bearer(admin, "ADMIN"))
+			.header("Idempotency-Key", key)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"name": "%s", "venue": "Main Hall", "starts_at": "%s", "icon_code": "MUSIC",
+					"rows": [{"label": "A", "seat_count": 1, "price_paise": 50000}]}""".formatted(name, startsAt))
+			.exchange();
+	}
+
+	private static String bodyOf(MvcTestResult result) {
+		return new String(result.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
 	}
 
 	@Test

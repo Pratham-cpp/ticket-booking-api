@@ -25,6 +25,8 @@ import com.ticketbooking.idempotency.IdempotencyService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -55,7 +57,8 @@ class BookingController {
 	}
 
 	/** A set, so the same seat listed twice counts once. */
-	record CreateBookingRequest(@NotNull Long eventId, @NotEmpty @Size(max = 10) Set<@NotNull Long> seatIds) {
+	record CreateBookingRequest(@Schema(example = "7") @NotNull Long eventId,
+			@Schema(example = "[301, 302]") @NotEmpty @Size(max = 10) Set<@NotNull Long> seatIds) {
 	}
 
 	/**
@@ -64,8 +67,10 @@ class BookingController {
 	 * from this, because their own clock may be wrong. Not a primitive, so that saved responses
 	 * from before this field existed can still be read.
 	 */
-	record BookingResponse(long id, long eventId, BookingStatus status, long totalPaise, Instant expiresAt,
-			Long expiresIn, List<BookedSeatResponse> seats) {
+	record BookingResponse(@Schema(example = "1024") long id, @Schema(example = "7") long eventId,
+			@Schema(example = "PENDING") BookingStatus status, @Schema(example = "149900") long totalPaise,
+			@Schema(example = "2027-03-01T10:05:00Z") Instant expiresAt, @Schema(example = "300") Long expiresIn,
+			List<BookedSeatResponse> seats) {
 
 		static BookingResponse from(BookingDetails details, Instant now) {
 			var booking = details.booking();
@@ -82,13 +87,16 @@ class BookingController {
 
 	}
 
-	record BookedSeatResponse(long id, String label, long pricePaise) {
+	record BookedSeatResponse(@Schema(example = "301") long id, @Schema(example = "A1") String label,
+			@Schema(example = "149900") long pricePaise) {
 	}
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	@Operation(summary = "Hold seats for 5 minutes",
 			description = "All or nothing: if any seat is taken, the answer is 409 and no seat is held.")
+	@ApiResponse(responseCode = "404", description = "Seat not found in this event")
+	@ApiResponse(responseCode = "409", description = "A seat is no longer available")
 	BookingResponse create(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
 			@Valid @RequestBody CreateBookingRequest request) {
 		var created = bookingService.create(userId(jwt), request.eventId(), request.seatIds());
@@ -100,8 +108,11 @@ class BookingController {
 			description = "Send a new random Idempotency-Key for each payment, and the same one when retrying it. "
 					+ "A retry gets the first answer again. Answers 409 if the hold has ended, the booking is "
 					+ "already finished, or the key was used for another booking.")
-	BookingResponse confirm(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @PathVariable long id,
-			@RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey) {
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+	@ApiResponse(responseCode = "404", description = "Booking not found")
+	@ApiResponse(responseCode = "409", description = "Booking has expired or is already finished")
+	BookingResponse confirm(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @Parameter(example = "1024") @PathVariable long id,
+			@Parameter(example = "0b9f8a52-6d0e-4c1f-9c3e-2f1f6f0a7a11") @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey) {
 		long userId = userId(jwt);
 		return idempotency.runOnce(userId, idempotencyKey, "confirm booking " + id, BookingResponse.class, () -> {
 			// Read inside, because a retry may first have waited for the original request.
@@ -113,14 +124,19 @@ class BookingController {
 	@PostMapping("/{id}/cancel")
 	@Operation(summary = "Cancel a pending or confirmed booking and free its seats",
 			description = "Answers 409 if the event has started or the booking is already finished.")
-	BookingResponse cancel(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+	@ApiResponse(responseCode = "404", description = "Booking not found")
+	@ApiResponse(responseCode = "409", description = "Event has already started")
+	BookingResponse cancel(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @Parameter(example = "1024") @PathVariable long id) {
 		var now = Instant.now();
 		return BookingResponse.from(bookingService.cancel(userId(jwt), id, now), now);
 	}
 
 	@GetMapping("/{id}")
 	@Operation(summary = "Get one of your own bookings")
-	BookingResponse get(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+	@ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+	@ApiResponse(responseCode = "404", description = "Booking not found")
+	BookingResponse get(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @Parameter(example = "1024") @PathVariable long id) {
 		return BookingResponse.from(bookingService.find(userId(jwt), id), Instant.now());
 	}
 
@@ -128,7 +144,7 @@ class BookingController {
 	@Operation(summary = "List your own bookings, newest first",
 			description = "Add event_id to see only one event. A size above 50 is treated as 50.")
 	PageResponse<BookingResponse> list(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
-			@RequestParam(name = "event_id", required = false) Long eventId,
+			@Parameter(example = "7") @RequestParam(name = "event_id", required = false) Long eventId,
 			@RequestParam(defaultValue = "0") @Min(0) @Max(1_000_000) int page,
 			@RequestParam(defaultValue = "20") @Min(1) int size) {
 		var now = Instant.now();
